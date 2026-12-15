@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoboken Morning Planner</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Hoboken Morning Planner</h1>
+    <p>Where to place bikes at 7 am, and how to move them at 9 am</p>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="plan" aria-selected="true">7 am plan</button>
+    <button role="tab" data-tab="move" aria-selected="false">9 am move</button>
+    <button role="tab" data-tab="table" aria-selected="false">Stations</button>
+  </nav>
+</header>
+
+<main class="layout">
+  <aside class="panel">
+    <section class="controls" aria-label="Inputs">
+      <div class="field">
+        <span class="label">Demand</span>
+        <div class="seg" id="caseSeg">
+          <button data-case="0" class="on">Typical day</button>
+          <button data-case="1">Busy day (P80)</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="fleet">Fleet</label>
+        <div class="slider-row">
+          <input type="range" id="fleet" min="150" max="520" step="1" value="287">
+          <input type="number" id="fleetNum" min="150" max="520" value="287" aria-label="Fleet size">
+        </div>
+      </div>
+      <div class="field two">
+        <label><span class="label">Price per minute ($)</span><input type="number" id="price" step="0.01" min="0.05" value="0.30"></label>
+        <label><span class="label">Value of a return, β ($)</span><input type="number" id="beta" step="0.25" min="0" value="1"></label>
+      </div>
+      <div class="field two move-only">
+        <label><span class="label">Cost per bike-km ($)</span><input type="number" id="cost" step="0.25" min="0" value="2"></label>
+        <label><span class="label">Road factor</span><input type="number" id="road" step="0.05" min="1" value="1.3"></label>
+      </div>
+      <div class="field move-only">
+        <span class="label">Source stations</span>
+        <div class="seg" id="srcSeg">
+          <button data-src="excel" class="on">9, as in Excel</button>
+          <button data-src="all">Every spare station</button>
+        </div>
+      </div>
+      <button class="link" id="reset">Reset to workbook values</button>
+    </section>
+
+    <section class="results plan-only" aria-live="polite">
+      <div class="kpi big"><span class="v" id="kRev">–</span><span class="l">pickup revenue, 7–9 am</span></div>
+      <div class="kpis">
+        <div class="kpi"><span class="v" id="kServed">–</span><span class="l">pickups served</span></div>
+        <div class="kpi"><span class="v" id="kRet">–</span><span class="l">returns served</span></div>
+        <div class="kpi"><span class="v accent2" id="kShadow">–</span><span class="l">value of one more bike</span></div>
+        <div class="kpi"><span class="v" id="kZ">–</span><span class="l">objective Z</span></div>
+      </div>
+      <div class="curve">
+        <h2>Revenue as the fleet grows</h2>
+        <svg id="curve" viewBox="0 0 320 150" role="img" aria-label="Pickup revenue by fleet size"></svg>
+        <p class="note" id="curveNote"></p>
+      </div>
+    </section>
+
+    <section class="results move-only" aria-live="polite">
+      <div class="kpi big"><span class="v" id="kMoved">–</span><span class="l">bikes moved at 9 am</span></div>
+      <div class="kpis">
+        <div class="kpi"><span class="v" id="kKm">–</span><span class="l">bike-km</span></div>
+        <div class="kpi"><span class="v" id="kCost">–</span><span class="l">move cost</span></div>
+        <div class="kpi"><span class="v" id="kBefore">–</span><span class="l">9–11 pickups served, no move</span></div>
+        <div class="kpi"><span class="v accent1" id="kAfter">–</span><span class="l">9–11 pickups served, with move</span></div>
+      </div>
+      <p class="note" id="moveNote"></p>
+      <div class="movelist">
+        <h2>Moves</h2>
+        <table><thead><tr><th>From</th><th>To</th><th class="n">Bikes</th><th class="n">km</th></tr></thead><tbody id="moves"></tbody></table>
+      </div>
+    </section>
+  </aside>
+
+  <section class="stage">
+    <div id="map" aria-label="Map of Hoboken stations"></div>
+    <div class="legend" id="legend"></div>
+    <div class="tablewrap" id="tableView" hidden>
+      <table class="stations">
+        <thead><tr>
+          <th>Station</th><th>Area</th><th class="n">Docks</th><th class="n">7–9 pickups</th><th class="n">7–9 returns</th><th class="n">α ($)</th>
+          <th class="n hl">x placed</th><th class="n">s served</th><th class="n">t served</th><th class="n">Stock 9 am</th>
+          <th class="n">9–11 pickups</th><th class="n">Spare</th><th class="n">Short</th><th class="n">Out</th><th class="n">In</th><th class="n">After move</th>
+        </tr></thead>
+        <tbody id="stRows"></tbody>
+        <tfoot id="stFoot"></tfoot>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  Data: Citi Bike Jersey City and Hoboken trips, October 2026, adjusted for a QM-II study; 31 stations, 21 weekdays, 7–11 am.
+  LP: max Σαs + βΣt subject to s ≤ x, s ≤ d, t ≤ r, x − s + t ≤ docks, x ≤ docks, Σx ≤ fleet. Transportation: min Σ km × bikes.
+</footer>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/solver.js"></script>
+<script src="data/study.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
